@@ -3,6 +3,10 @@
 namespace App\Http\Requests\Api\V1\Admin\Partnership;
 
 use App\Models\MemberLevel;
+use App\Models\RefCity;
+use App\Models\RefDistrict;
+use App\Models\RefProvince;
+use App\Models\RefSubdistrict;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -35,6 +39,10 @@ class ListMembersRequest extends FormRequest
             'filter.level' => ['nullable', 'string', 'max:100'],
             'filter.level_id' => ['nullable', 'integer', Rule::exists((new MemberLevel)->getTable(), 'member_level_id')],
             'filter.status' => ['nullable', 'integer', 'between:0,2'],
+            'filter.province_id' => ['nullable', 'string', 'max:10', Rule::exists((new RefProvince)->getTable(), 'province_id')],
+            'filter.city_id' => ['nullable', 'string', 'max:10', Rule::exists((new RefCity)->getTable(), 'city_id')],
+            'filter.district_id' => ['nullable', 'string', 'max:10', Rule::exists((new RefDistrict)->getTable(), 'district_id')],
+            'filter.subdistrict_id' => ['nullable', 'integer', Rule::exists((new RefSubdistrict)->getTable(), 'subdistrict_id')],
         ];
     }
 }

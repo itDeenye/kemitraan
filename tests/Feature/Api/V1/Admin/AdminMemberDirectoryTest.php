@@ -32,6 +32,113 @@ class AdminMemberDirectoryTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_member_region_filters_use_the_first_default_address_without_duplicate_rows(): void
+    {
+        $this->actingAs($this->createAdministrator(), 'admin_api');
+        $primary = $this->createMember('REGION-PRIMARY', 'Primary', 'distributor', 1);
+        $secondary = $this->createMember('REGION-SECONDARY', 'Secondary', 'agent', 1);
+        $noAddress = $this->createMember('REGION-NONE', 'No Address', 'reseller', 1);
+        $this->createMember('REGION-DELETED', 'Deleted', 'distributor', 3);
+        $noAddress->addresses()->delete();
+        DB::table('ref_province')->insert(['province_id' => '35', 'province_name' => 'Jawa Timur']);
+        DB::table('ref_city')->insert([
+            'city_id' => '3578', 'city_province_id' => '35', 'city_name' => 'Surabaya',
+            'city_type' => 'Kota', 'city_is_active' => 1,
+        ]);
+        DB::table('ref_district')->insert([
+            'district_id' => '357801', 'district_city_id' => '3578', 'district_name' => 'Karang Pilang',
+        ]);
+        DB::table('ref_subdistrict')->insert([
+            'subdistrict_id' => 35780101, 'subdistrict_district_id' => '357801',
+            'subdistrict_name' => 'Kebraon', 'subdistrict_zip_code' => 60222,
+        ]);
+        $secondary->addresses()->update([
+            'member_address_province_id' => '35', 'member_address_city_id' => '3578',
+            'member_address_district_id' => '357801', 'member_address_subdistrict_id' => 35780101,
+        ]);
+        $secondary->addresses()->firstOrFail()->replicate()->fill([
+            'member_address_province_id' => '9', 'member_address_city_id' => '376', 'member_address_is_default' => 0,
+            'member_address_district_id' => '5218', 'member_address_subdistrict_id' => 60281,
+        ])->save();
+        $primary->addresses()->firstOrFail()->replicate()->fill([
+            'member_address_province_id' => '35', 'member_address_city_id' => '3578', 'member_address_is_default' => 1,
+            'member_address_district_id' => '357801', 'member_address_subdistrict_id' => 35780101,
+        ])->save();
+
+        foreach ([
+            ['province_id' => '9'], ['city_id' => '376'], ['district_id' => '5218'], ['subdistrict_id' => '60281'],
+            ['province_id' => '9', 'city_id' => '376', 'district_id' => '5218', 'subdistrict_id' => '60281'],
+        ] as $filter) {
+            $this->getJson('/api/v1/admin/partnership/members?'.http_build_query(['filter' => $filter]))
+                ->assertOk()->assertJsonCount(1, 'data.results')
+                ->assertJsonPath('data.results.0.code', 'REGION-PRIMARY')
+                ->assertJsonPath('data.pagination.total_data', 1);
+        }
+
+        $this->getJson('/api/v1/admin/partnership/members?'.http_build_query(['filter' => [
+            'province_id' => '35', 'city_id' => '3578', 'district_id' => '357801', 'subdistrict_id' => '35780101',
+        ]]))
+            ->assertOk()->assertJsonCount(1, 'data.results')
+            ->assertJsonPath('data.results.0.code', 'REGION-SECONDARY');
+        foreach ([
+            ['province_id' => '9', 'city_id' => '3578'],
+            ['city_id' => '376', 'district_id' => '357801'],
+            ['district_id' => '5218', 'subdistrict_id' => '35780101'],
+        ] as $filter) {
+            $this->getJson('/api/v1/admin/partnership/members?'.http_build_query(['filter' => $filter]))
+                ->assertOk()->assertJsonCount(0, 'data.results')->assertJsonPath('data.pagination.total_data', 0);
+        }
+        $this->getJson('/api/v1/admin/partnership/members?limit=100')
+            ->assertOk()->assertJsonCount(3, 'data.results')->assertJsonPath('data.pagination.total_data', 3);
+    }
+
+    public function test_member_region_filters_combine_with_search_level_status_and_pagination(): void
+    {
+        $this->actingAs($this->createAdministrator(), 'admin_api');
+        $this->createMember('REGION-A', 'Region Alpha', 'distributor', 1);
+        $this->createMember('REGION-B', 'Region Beta', 'distributor', 1);
+        $this->createMember('REGION-C', 'Region Inactive', 'distributor', 0);
+        $this->createMember('REGION-D', 'Region Agent', 'agent', 1);
+        $this->createMember('REGION-E', 'Other', 'distributor', 1);
+
+        foreach ([1 => 'REGION-A', 2 => 'REGION-B'] as $page => $code) {
+            $params = [
+                'search' => 'Region', 'field_search' => 'name', 'sort' => 'code', 'page' => $page, 'limit' => 1,
+                'filter' => [
+                    'province_id' => '9', 'city_id' => '376', 'district_id' => '5218', 'subdistrict_id' => '60281',
+                    'level' => 'distributor', 'status' => 1,
+                ],
+            ];
+            $this->getJson('/api/v1/admin/partnership/members?'.http_build_query($params))
+                ->assertOk()->assertJsonCount(1, 'data.results')
+                ->assertJsonPath('data.results.0.code', $code)->assertJsonPath('data.pagination.total_data', 2);
+        }
+    }
+
+    #[DataProvider('invalidRegionFilters')]
+    public function test_member_region_filters_reject_invalid_reference_ids(string $field, mixed $value): void
+    {
+        $this->actingAs($this->createAdministrator(), 'admin_api');
+        $this->createMember('REGION-VALID', 'Region Valid', 'reseller', 1);
+
+        $this->getJson('/api/v1/admin/partnership/members?'.http_build_query(['filter' => [$field => $value]]))
+            ->assertUnprocessable()->assertJsonValidationErrors('filter.'.$field);
+    }
+
+    public static function invalidRegionFilters(): array
+    {
+        return [
+            'unknown province' => ['province_id', '999999'],
+            'unknown city' => ['city_id', '999999'],
+            'non scalar province' => ['province_id', ['eq' => '9']],
+            'invalid city' => ['city_id', "376' OR 1=1"],
+            'unknown district' => ['district_id', '999999'],
+            'unknown subdistrict' => ['subdistrict_id', '99999999'],
+            'non scalar district' => ['district_id', ['eq' => '5218']],
+            'invalid subdistrict' => ['subdistrict_id', '60281foo'],
+        ];
+    }
+
     #[DataProvider('distributorSearchTerms')]
     public function test_administrator_can_search_distributors_by_registered_fields(string $search, ?string $field): void
     {

@@ -295,6 +295,7 @@ import GenealogyDialog from "@/admin/components/partnership/GenealogyDialog.vue"
 import MemberEditDialog from "@/admin/components/partnership/MemberEditDialog.vue";
 import MemberLevelChangeDialog from "@/admin/components/partnership/MemberLevelChangeDialog.vue";
 import memberService from "@/admin/services/member.service";
+import referenceService from "@/shared/services/reference.service";
 import type {
     Member,
     MemberDeactivationOptions,
@@ -417,6 +418,61 @@ const headers = [
         align: "left",
         type: "date",
         sortable: false,
+    },
+    {
+        title: "Provinsi",
+        key: "province_id",
+        type: "select",
+        visible: false,
+        export: false,
+        sortable: false,
+        filter: true,
+        placeholder: "Pilih Provinsi",
+        loadOptions: async () => (await referenceService.getProvinces()).map(province => ({
+            value: String(province.id), label: province.name,
+        })),
+    },
+    {
+        title: "Kabupaten/Kota",
+        key: "city_id",
+        type: "select",
+        visible: false,
+        export: false,
+        sortable: false,
+        filter: true,
+        dependsOn: "province_id",
+        placeholder: "Pilih Kabupaten/Kota",
+        loadOptions: async (provinceId: string) => (await referenceService.getCities(provinceId)).map(city => ({
+            value: String(city.id), label: city.name,
+        })),
+    },
+    {
+        title: "Kecamatan",
+        key: "district_id",
+        type: "select",
+        visible: false,
+        export: false,
+        sortable: false,
+        filter: true,
+        dependsOn: "city_id",
+        placeholder: "Pilih Kecamatan",
+        loadOptions: async (cityId: string) => (await referenceService.getDistricts(cityId)).map(district => ({
+            value: String(district.id), label: district.name,
+        })),
+    },
+    {
+        title: "Kelurahan/Desa",
+        key: "subdistrict_id",
+        type: "select",
+        visible: false,
+        export: false,
+        sortable: false,
+        filter: true,
+        dependsOn: "district_id",
+        placeholder: "Pilih Kelurahan/Desa",
+        loadOptions: async (districtId: string) => (await referenceService.getSubdistricts(districtId)).map(subdistrict => ({
+            value: String(subdistrict.id), label: subdistrict.name,
+        })),
     },
     {
         title: "Aksi",

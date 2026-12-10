@@ -308,6 +308,14 @@ class MemberMonthlyRewardService
         ];
     }
 
+    /** @return array<string, mixed> */
+    public function currentProgress(int $memberId): array
+    {
+        $today = CarbonImmutable::now('Asia/Jakarta');
+
+        return $this->realtimeMonthlySummary($memberId, $today->year, $today->month);
+    }
+
     /** @return array{year: int, month: int, label: string, member_level: array{id: int, code: string, name: string}, minimum_points: int, remaining_points: int, is_qualified: bool, monthly_reward: int, total_points: int, source: string, is_realtime: bool} */
     private function realtimeMonthlySummary(int $memberId, int $year, int $month): array
     {

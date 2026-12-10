@@ -27,6 +27,11 @@ class AdminMemberService
     public function list(array $params): array
     {
         $params = $this->normalizeLevelFilter($params);
+        $defaultAddresses = MemberAddress::query()->where('member_address_is_default', 1)
+            ->select('member_address_member_id')
+            ->selectRaw('MIN(member_address_id) as address_id')
+            ->groupBy('member_address_member_id')
+            ->toBase();
 
         $data = DataTable::select([
             'member.member_id as id',
@@ -47,10 +52,16 @@ class AdminMemberService
             'member.member_identity_image as identity_image',
             'member.member_nib as nib',
             'member.member_npwp as npwp',
+            'primary_address.member_address_province_id as province_id',
+            'primary_address.member_address_city_id as city_id',
+            'primary_address.member_address_district_id as district_id',
+            'primary_address.member_address_subdistrict_id as subdistrict_id',
         ])
             ->selectRaw("(SELECT member_registration_payment_proof_image FROM member_registration WHERE member_registration_member_id = member.member_id AND member_registration_status = 'approved' ORDER BY member_registration_id DESC LIMIT 1) as payment_proof_image_url")
             ->from('member')
             ->leftJoin('member_level', 'member_level.member_level_id = member.member_member_level_id')
+            ->leftJoinSub($defaultAddresses, 'default_address', 'default_address.member_address_member_id = member.member_id')
+            ->leftJoin((new MemberAddress)->getTable().' as primary_address', 'primary_address.member_address_id = default_address.address_id')
             ->where('member.member_status', '!=', 3)
             ->search(['code', 'name', 'email', 'mobile_phone'])
             ->defaultSort('-id')
@@ -59,6 +70,7 @@ class AdminMemberService
         foreach ($data['results'] as $row) {
             $row->can_change_level = $eligible->contains($row->id);
         }
+
         return $data;
     }
 

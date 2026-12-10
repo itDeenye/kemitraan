@@ -146,12 +146,14 @@
                 </div>
             </section>
         </div>
+        <DashboardPopups panel="admin" />
     </div>
 </template>
 
 <script setup lang="ts">
 import { computed } from "vue";
 import { useAuthStore } from "@/shared/stores/auth";
+import DashboardPopups from "@/shared/components/DashboardPopups.vue";
 
 const authStore = useAuthStore();
 

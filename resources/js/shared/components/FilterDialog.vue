@@ -65,14 +65,18 @@
                         <!-- Select Input -->
                         <v-autocomplete
                             v-else-if="col.type === 'select'"
-                            v-model="filters[col.key].value"
-                            :items="col.options || []"
+                            :model-value="filters[col.key].value"
+                            @update:model-value="setSelectValue(col, $event)"
+                            :items="loadedOptions[col.key] || col.options || []"
                             item-title="label"
                             item-value="value"
-                            :placeholder="col.placeholder || 'Pilih opsi...'"
+                            :placeholder="selectPlaceholder(col)"
+                            :loading="loadingOptions[col.key]"
+                            :disabled="!!col.dependsOn && !hasValue(col.dependsOn)"
+                            :error-messages="optionErrors[col.key]"
                             variant="outlined"
                             density="compact"
-                            hide-details
+                            :hide-details="!optionErrors[col.key]"
                             clearable
                         />
 
@@ -155,6 +159,11 @@
 <script setup lang="ts">
 import { ref, computed, watch } from "vue";
 
+export interface FilterOption {
+    value: string | number;
+    label: string;
+}
+
 export interface FilterColumn {
     key: string;
     title: string;
@@ -165,7 +174,9 @@ export interface FilterColumn {
     filterOperator?: string;
     filterType?: "date-range";
     placeholder?: string;
-    options?: { value: string; label: string }[];
+    options?: FilterOption[];
+    dependsOn?: string;
+    loadOptions?: (parentValue: string) => Promise<FilterOption[]>;
 }
 
 interface FilterEntry {
@@ -182,6 +193,7 @@ const props = defineProps<{
 const emit = defineEmits<{
     (e: "update:modelValue", val: boolean): void;
     (e: "apply", filters: Record<string, string>): void;
+    (e: "options-loaded", key: string, options: FilterOption[]): void;
 }>();
 
 const dialogOpen = computed({
@@ -190,6 +202,10 @@ const dialogOpen = computed({
 });
 
 const filters = ref<Record<string, FilterEntry>>({});
+const loadedOptions = ref<Record<string, FilterOption[]>>({});
+const loadingOptions = ref<Record<string, boolean>>({});
+const optionErrors = ref<Record<string, string>>({});
+const optionRequests: Record<string, number> = {};
 
 const filterableColumns = computed(() =>
     props.columns.filter((col) => col.filter === true),
@@ -224,30 +240,88 @@ const initFilters = () => {
     filters.value = result;
 };
 
-watch(
-    () => props.modelValue,
-    (open) => {
-        if (open) initFilters();
-    },
-);
-
 const hasValue = (key: string) => {
     return (
         filters.value[key] &&
         filters.value[key].value !== "" &&
-        filters.value[key].value !== null
+        filters.value[key].value !== null &&
+        filters.value[key].value !== undefined
     );
+};
+
+const invalidateOptions = (key: string) => {
+    optionRequests[key] = (optionRequests[key] || 0) + 1;
+    loadedOptions.value[key] = [];
+    loadingOptions.value[key] = false;
+    delete optionErrors.value[key];
+};
+
+const loadColumnOptions = async (col: FilterColumn) => {
+    if (!col.loadOptions) return;
+    invalidateOptions(col.key);
+    if (col.dependsOn && !hasValue(col.dependsOn)) return;
+
+    const request = optionRequests[col.key];
+    loadingOptions.value[col.key] = true;
+    try {
+        const options = await col.loadOptions(
+            col.dependsOn ? String(filters.value[col.dependsOn].value) : "",
+        );
+        if (request !== optionRequests[col.key] || !props.modelValue) return;
+        loadedOptions.value[col.key] = options;
+        emit("options-loaded", col.key, options);
+    } catch {
+        if (request === optionRequests[col.key] && props.modelValue) {
+            optionErrors.value[col.key] = "Gagal memuat pilihan. Silakan buka ulang filter atau pilih kembali wilayah induk.";
+        }
+    } finally {
+        if (request === optionRequests[col.key]) loadingOptions.value[col.key] = false;
+    }
 };
 
 const clearColumn = (key: string) => {
     if (filters.value[key]) filters.value[key].value = null as any;
+    for (const col of filterableColumns.value.filter(col => col.dependsOn === key)) {
+        invalidateOptions(col.key);
+        clearColumn(col.key);
+    }
 };
 
 const clearAll = () => {
     for (const col of filterableColumns.value) {
-        if (filters.value[col.key]) filters.value[col.key].value = null as any;
+        clearColumn(col.key);
     }
 };
+
+const setSelectValue = (col: FilterColumn, value: any) => {
+    if (filters.value[col.key].value === value) return;
+    filters.value[col.key].value = value;
+    for (const child of filterableColumns.value.filter(child => child.dependsOn === col.key)) {
+        clearColumn(child.key);
+        void loadColumnOptions(child);
+    }
+};
+
+const selectPlaceholder = (col: FilterColumn) => {
+    if (col.dependsOn && !hasValue(col.dependsOn)) {
+        const parent = props.columns.find(parent => parent.key === col.dependsOn);
+        return `Pilih ${parent?.filterLabel || parent?.title || "filter induk"} terlebih dahulu`;
+    }
+    return col.placeholder || "Pilih opsi...";
+};
+
+watch(
+    () => props.modelValue,
+    (open) => {
+        if (open) {
+            initFilters();
+            for (const col of filterableColumns.value) void loadColumnOptions(col);
+        } else {
+            for (const col of filterableColumns.value.filter(col => col.loadOptions)) invalidateOptions(col.key);
+        }
+    },
+    { immediate: true },
+);
 
 const getPlaceholder = (type?: string) => {
     switch (type) {

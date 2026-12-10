@@ -164,6 +164,7 @@
             :columns="headers"
             :current-filters="currentFilters"
             @apply="handleApplyFilters"
+            @options-loaded="handleFilterOptions"
         />
 
         <!-- Table Container -->
@@ -278,6 +279,7 @@ import api from "@/shared/services/api";
 import { useSnackbarStore } from "@/shared/stores/snackbar";
 import { downloadXlsx } from "@/shared/utils/simpleXlsx";
 import FilterDialog from "./FilterDialog.vue";
+import type { FilterOption } from "./FilterDialog.vue";
 
 const props = defineProps({
     title: { type: String, default: "" },
@@ -316,6 +318,7 @@ const debouncedSearch = ref(props.search);
 const internalSelected = ref([...props.selected]);
 const filterDialogOpen = ref(false);
 const currentFilters = ref<Record<string, string>>({});
+const filterOptions = ref<Record<string, FilterOption[]>>({});
 const isExporting = ref(false);
 const snackbar = useSnackbarStore();
 
@@ -362,6 +365,12 @@ const searchableFields = computed(() =>
 
 // --- Filter Methods ---
 
+const handleFilterOptions = (key: string, options: FilterOption[]) => {
+    const cached = new Map((filterOptions.value[key] || []).map(option => [String(option.value), option]));
+    for (const option of options) cached.set(String(option.value), option);
+    filterOptions.value[key] = [...cached.values()];
+};
+
 const handleApplyFilters = (filters: Record<string, string>) => {
     currentFilters.value = filters;
     emit("update:filters", filters);
@@ -371,7 +380,15 @@ const handleApplyFilters = (filters: Record<string, string>) => {
 };
 
 const removeFilter = (filterKey: string) => {
-    delete currentFilters.value[filterKey];
+    const fields = new Set([filterKey.replace(/\[\w+\]$/, "")]);
+    for (const field of fields) {
+        for (const col of props.headers) {
+            if (col.dependsOn === field) fields.add(col.key);
+        }
+    }
+    for (const key of Object.keys(currentFilters.value)) {
+        if (fields.has(key.replace(/\[\w+\]$/, ""))) delete currentFilters.value[key];
+    }
     currentFilters.value = { ...currentFilters.value };
     emit("update:filters", currentFilters.value);
     if (props.url && lastOptions.value) {
@@ -402,8 +419,9 @@ const getFilterDisplayValue = (filterKey: string, value: string): string => {
     if (!col) return value;
 
     // Select type: show label instead of value
-    if (col.type === "select" && col.options) {
-        const opt = col.options.find((o: any) => o.value === value);
+    if (col.type === "select") {
+        const options = filterOptions.value[colKey] || col.options || [];
+        const opt = options.find((o: FilterOption) => String(o.value) === String(value));
         return opt ? opt.label : value;
     }
 

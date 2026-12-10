@@ -453,6 +453,7 @@
                 </div>
             </div>
         </v-dialog>
+        <DashboardPopups panel="member" :paused="showReminderModal" />
     </div>
 </template>
 
@@ -464,6 +465,7 @@ import dashboardService from "@/member/services/dashboard.service";
 import { useFormatter } from "@/shared/composables/useFormatter";
 import { useSnackbarStore } from "@/shared/stores/snackbar";
 import BaseBadge from "@/shared/components/BaseBadge.vue";
+import DashboardPopups from "@/shared/components/DashboardPopups.vue";
 
 const router = useRouter();
 const authStore = useAuthStore();

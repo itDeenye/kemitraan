@@ -5,6 +5,7 @@ use App\Http\Controllers\Api\V1\Admin\Company\BankController as AdminCompanyBank
 use App\Http\Controllers\Api\V1\Admin\Company\WarehouseController as AdminWarehouseController;
 use App\Http\Controllers\Api\V1\Admin\Customer\CustomerController as AdminCustomerController;
 use App\Http\Controllers\Api\V1\Admin\Dashboard\DashboardController as AdminDashboardController;
+use App\Http\Controllers\Api\V1\Admin\Dashboard\PopupController as AdminDashboardPopupController;
 use App\Http\Controllers\Api\V1\Admin\Inventory\ShippingController as AdminShippingController;
 use App\Http\Controllers\Api\V1\Admin\Inventory\StockAdjustmentController as AdminStockAdjustmentController;
 use App\Http\Controllers\Api\V1\Admin\Inventory\StockController as AdminWarehouseStockController;
@@ -56,6 +57,7 @@ use App\Http\Controllers\Api\V1\Member\Account\BankController as MemberBankContr
 use App\Http\Controllers\Api\V1\Member\Account\ProfileController as MemberProfileController;
 use App\Http\Controllers\Api\V1\Member\Auth\AuthController as MemberAuthController;
 use App\Http\Controllers\Api\V1\Member\Dashboard\DashboardController as MemberDashboardController;
+use App\Http\Controllers\Api\V1\Member\Dashboard\PopupController as MemberDashboardPopupController;
 use App\Http\Controllers\Api\V1\Member\Inventory\NotificationController as MemberNotificationController;
 use App\Http\Controllers\Api\V1\Member\Inventory\StockAdjustmentController as MemberStockAdjustmentController;
 use App\Http\Controllers\Api\V1\Member\Inventory\StockController as MemberStockController;
@@ -141,6 +143,7 @@ Route::prefix('v1')->middleware('throttle:dny-api')->group(function () use ($med
             Route::put('profile/password', [AdminProfileController::class, 'updatePassword']);
 
             Route::get('dashboard/action-summary', [AdminDashboardController::class, 'actionSummary']);
+            Route::get('dashboard/popups', AdminDashboardPopupController::class);
             Route::get('dashboard/analytics', [AdminDashboardController::class, 'index']);
             Route::get('user-analytics/statistics', [AdminDashboardController::class, 'statistics']);
 
@@ -330,6 +333,7 @@ Route::prefix('v1')->middleware('throttle:dny-api')->group(function () use ($med
             Route::put('profile/photo', [MemberProfileController::class, 'updatePhoto']);
             Route::put('profile/password', [MemberProfileController::class, 'updatePassword']);
             Route::get('dashboard', [MemberDashboardController::class, 'index']);
+            Route::get('dashboard/popups', MemberDashboardPopupController::class);
 
             Route::apiResource('addresses', MemberAddressController::class);
             Route::put('addresses/{address}/default', [MemberAddressController::class, 'setDefault']);
