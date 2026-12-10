@@ -8,9 +8,10 @@
     >
         <v-card v-if="popup" rounded="xl">
             <v-card-text class="pa-6">
-                <div v-if="isBirthdayPopup" class="birthday-hero mb-4">
-                    <BirthdayIllustration />
-                    <v-btn class="birthday-close" icon="mdi-close" variant="text" size="small" aria-label="Tutup pemberitahuan" @click="dismiss" />
+                <div v-if="hasIllustration" class="popup-hero mb-4">
+                    <BirthdayIllustration v-if="isBirthdayPopup" />
+                    <MonthlyPointsIllustration v-else />
+                    <v-btn class="popup-close" icon="mdi-close" variant="text" size="small" aria-label="Tutup pemberitahuan" @click="dismiss" />
                 </div>
                 <div v-else class="d-flex align-start justify-space-between ga-3 mb-4">
                     <v-avatar color="primary" variant="tonal" size="56" rounded="xl">
@@ -18,8 +19,8 @@
                     </v-avatar>
                     <v-btn icon="mdi-close" variant="text" size="small" aria-label="Tutup pemberitahuan" @click="dismiss" />
                 </div>
-                <h2 id="dashboard-popup-title" class="text-h6 font-weight-bold mb-3 popup-title" :class="{ 'text-center': isBirthdayPopup }">{{ popup.title }}</h2>
-                <p class="text-body-2 text-medium-emphasis popup-message" :class="{ 'text-center': isBirthdayPopup }">{{ popup.message }}</p>
+                <h2 id="dashboard-popup-title" class="text-h6 font-weight-bold mb-3 popup-title" :class="{ 'text-center': hasIllustration }">{{ popup.title }}</h2>
+                <p class="text-body-2 text-medium-emphasis popup-message" :class="{ 'text-center': hasIllustration }">{{ popup.message }}</p>
 
                 <div v-if="popup.progress" class="mt-5">
                     <div class="d-flex justify-space-between text-body-2 mb-2">
@@ -57,7 +58,7 @@
                     </li>
                 </ul>
             </v-card-text>
-            <v-card-actions class="px-6 pb-6 pt-0 flex-wrap ga-2" :class="{ 'justify-center': isBirthdayPopup }">
+            <v-card-actions class="px-6 pb-6 pt-0 flex-wrap ga-2" :class="{ 'justify-center': hasIllustration }">
                 <v-btn v-if="popup.action" :to="popup.action.to" color="primary" variant="flat" class="text-none" @click="dismiss">
                     {{ popup.action.label }}
                 </v-btn>
@@ -70,27 +71,33 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, watch } from "vue";
 import { useDashboardPopups } from "@/shared/composables/useDashboardPopups";
 import BirthdayIllustration from "./BirthdayIllustration.vue";
+import MonthlyPointsIllustration from "./MonthlyPointsIllustration.vue";
 
 const props = withDefaults(defineProps<{
     panel: "admin" | "member";
     paused?: boolean;
 }>(), { paused: false });
-const { popup, dismiss } = useDashboardPopups(props.panel);
+const { popup, dismiss, markShown } = useDashboardPopups(props.panel);
 const isBirthdayPopup = computed(() => popup.value?.type === "birthday" || popup.value?.type === "birthdays");
+const hasIllustration = computed(() => isBirthdayPopup.value || popup.value?.type === "monthly_points");
+
+watch([popup, () => props.paused], ([activePopup, paused]) => {
+    if (activePopup && !paused) markShown();
+}, { flush: "post" });
 </script>
 
 <style scoped>
-.birthday-hero {
+.popup-hero {
     position: relative;
     display: flex;
     justify-content: center;
     padding: 0 20px 8px;
 }
 
-.birthday-close {
+.popup-close {
     position: absolute;
     top: -8px;
     right: -8px;

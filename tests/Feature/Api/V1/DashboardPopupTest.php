@@ -84,27 +84,31 @@ class DashboardPopupTest extends TestCase
             ->getJson('/api/v1/member/dashboard/popups?member_id=999&date=2000-01-01')
             ->assertOk()->assertJsonPath('data.date', '2026-12-10')
             ->assertJsonPath('data.viewer_id', (int) $this->account->getKey())
-            ->assertJsonCount(1, 'data.popups')
+            ->assertJsonCount(2, 'data.popups')
             ->assertJsonPath('data.popups.0.type', 'birthday')
             ->assertJsonPath('data.popups.0.title', 'Selamat ulang tahun, Pemilik Akun!')
             ->assertJsonMissingPath('data.popups.0.members');
         $this->assertStringContainsString('no-store', $response->headers->get('Cache-Control'));
         $this->assertStringNotContainsString('Mitra Lain', $response->getContent());
         $this->travelTo(Carbon::parse('2026-12-11 00:00:00', 'Asia/Jakarta'));
-        $this->getJson('/api/v1/member/dashboard/popups')->assertOk()->assertJsonCount(0, 'data.popups');
+        $this->getJson('/api/v1/member/dashboard/popups')->assertOk()
+            ->assertJsonCount(1, 'data.popups')->assertJsonPath('data.popups.0.type', 'monthly_points');
     }
 
     public function test_missing_or_future_birth_dates_do_not_generate_greetings(): void
     {
         $this->actingAs($this->account, 'member_api')
-            ->getJson('/api/v1/member/dashboard/popups')->assertOk()->assertJsonCount(0, 'data.popups');
+            ->getJson('/api/v1/member/dashboard/popups')->assertOk()
+            ->assertJsonCount(1, 'data.popups')->assertJsonPath('data.popups.0.type', 'monthly_points');
         $this->member->update(['member_birth_date' => '2090-12-10']);
-        $this->getJson('/api/v1/member/dashboard/popups')->assertOk()->assertJsonCount(0, 'data.popups');
+        $this->getJson('/api/v1/member/dashboard/popups')->assertOk()
+            ->assertJsonCount(1, 'data.popups')->assertJsonPath('data.popups.0.type', 'monthly_points');
     }
 
     public static function pointMilestones(): array
     {
         return [
+            'zero points' => [0, null], 'two collected' => [2, null],
             'too far' => [29, null], 'twenty left' => [30, 20], 'eleven left' => [39, 20],
             'ten left' => [40, 10], 'three left' => [47, 10], 'two left' => [48, 2],
             'one left' => [49, 2], 'qualified' => [50, null], 'above target' => [60, null],
@@ -112,7 +116,7 @@ class DashboardPopupTest extends TestCase
     }
 
     #[DataProvider('pointMilestones')]
-    public function test_monthly_reminders_use_actual_remaining_points_and_the_correct_band(int $points, ?int $threshold): void
+    public function test_daily_monthly_reminders_include_every_point_total(int $points, ?int $threshold): void
     {
         $this->ledger($this->member, $points);
         $this->ledger($this->member, 200, '2026-11-30 23:59:59');
@@ -120,17 +124,15 @@ class DashboardPopupTest extends TestCase
         $this->ledger($other, 400);
         $response = $this->actingAs($this->account, 'member_api')
             ->getJson('/api/v1/member/dashboard/popups?year=2025&month=1')->assertOk();
-        if ($threshold === null) {
-            $response->assertJsonCount(0, 'data.popups');
-        } else {
-            $response->assertJsonCount(1, 'data.popups')
-                ->assertJsonPath('data.popups.0.type', 'monthly_points')
-                ->assertJsonPath('data.popups.0.progress.total_points', $points)
-                ->assertJsonPath('data.popups.0.progress.minimum_points', 50)
-                ->assertJsonPath('data.popups.0.progress.remaining_points', 50 - $points)
-                ->assertJsonPath('data.popups.0.progress.threshold', $threshold)
-                ->assertJsonPath('data.popups.0.progress.period', '2026-12');
-        }
+        $response->assertJsonCount(1, 'data.popups')
+            ->assertJsonPath('data.popups.0.id', 'monthly-points:2026-12-10')
+            ->assertJsonPath('data.popups.0.type', 'monthly_points')
+            ->assertJsonPath('data.popups.0.progress.total_points', $points)
+            ->assertJsonPath('data.popups.0.progress.minimum_points', 50)
+            ->assertJsonPath('data.popups.0.progress.remaining_points', max(0, 50 - $points))
+            ->assertJsonPath('data.popups.0.progress.threshold', $threshold)
+            ->assertJsonPath('data.popups.0.progress.period', '2026-12')
+            ->assertJsonPath('data.popups.0.title', $points < 50 ? 'Kurang '.(50 - $points).' poin lagi!' : 'Target poin bulanan tercapai!');
         $this->assertSame(3, MemberPointTransaction::query()->count());
         $this->assertSame(0, RewardPointMonthly::query()->count());
     }
@@ -140,7 +142,10 @@ class DashboardPopupTest extends TestCase
         $this->ledger($this->member, 30);
         $this->member->update(['member_member_level_id' => 2]);
         $this->actingAs($this->account, 'member_api')->getJson('/api/v1/member/dashboard/popups')
-            ->assertOk()->assertJsonCount(0, 'data.popups');
+            ->assertOk()->assertJsonCount(1, 'data.popups')
+            ->assertJsonPath('data.popups.0.progress.minimum_points', 30)
+            ->assertJsonPath('data.popups.0.progress.remaining_points', 0)
+            ->assertJsonPath('data.popups.0.title', 'Target poin bulanan tercapai!');
         BusinessConfig::put('reward_monthly', ['reward_monthly_min_qty_agent' => 40]);
         $this->getJson('/api/v1/member/dashboard/popups')->assertOk()
             ->assertJsonPath('data.popups.0.progress.minimum_points', 40)
@@ -176,7 +181,10 @@ class DashboardPopupTest extends TestCase
             $this->assertSame($progress[$field], $popup[$field]);
         }
         $this->travelTo(Carbon::parse('2027-01-01 00:00:00', 'Asia/Jakarta'));
-        $this->getJson('/api/v1/member/dashboard/popups')->assertOk()->assertJsonCount(0, 'data.popups');
+        $this->getJson('/api/v1/member/dashboard/popups')->assertOk()->assertJsonCount(1, 'data.popups')
+            ->assertJsonPath('data.popups.0.id', 'monthly-points:2027-01-01')
+            ->assertJsonPath('data.popups.0.progress.total_points', 0)
+            ->assertJsonPath('data.popups.0.progress.remaining_points', 50);
     }
 
     public function test_leap_day_birthday_is_matched_by_month_and_day(): void
@@ -186,7 +194,8 @@ class DashboardPopupTest extends TestCase
         $this->actingAs($this->account, 'member_api')->getJson('/api/v1/member/dashboard/popups')
             ->assertOk()->assertJsonPath('data.popups.0.type', 'birthday');
         $this->travel(1)->days();
-        $this->getJson('/api/v1/member/dashboard/popups')->assertOk()->assertJsonCount(0, 'data.popups');
+        $this->getJson('/api/v1/member/dashboard/popups')->assertOk()
+            ->assertJsonCount(1, 'data.popups')->assertJsonPath('data.popups.0.type', 'monthly_points');
     }
 
     public function test_admin_receives_only_active_members_with_birthdays_today_and_safe_contacts(): void

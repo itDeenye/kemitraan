@@ -18,7 +18,7 @@ export interface DashboardPopup {
         total_points: number;
         minimum_points: number;
         remaining_points: number;
-        threshold: number;
+        threshold: number | null;
     };
 }
 

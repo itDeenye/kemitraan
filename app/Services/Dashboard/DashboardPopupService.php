@@ -38,12 +38,14 @@ class DashboardPopupService
                 $remaining <= 20 => 20,
                 default => null,
             };
-            if ($threshold !== null && (int) $progress['minimum_points'] > 0) {
+            if ((int) $progress['minimum_points'] > 0) {
                 $popups[] = [
-                    'id' => "monthly-points:{$today->format('Y-m')}:{$threshold}:{$date}",
+                    'id' => 'monthly-points:'.$date,
                     'type' => 'monthly_points',
-                    'title' => "Kurang {$remaining} poin lagi!",
-                    'message' => "Poin bulanan Anda {$progress['total_points']} dari minimum {$progress['minimum_points']} poin untuk {$progress['label']}. Yuk, lanjutkan pencapaian Anda sebelum akhir bulan.",
+                    'title' => $remaining > 0 ? "Kurang {$remaining} poin lagi!" : 'Target poin bulanan tercapai!',
+                    'message' => $remaining > 0
+                        ? "Poin bulanan Anda {$progress['total_points']} dari minimum {$progress['minimum_points']} poin untuk {$progress['label']}. Yuk, lanjutkan pencapaian Anda sebelum akhir bulan."
+                        : "Selamat! Poin bulanan Anda {$progress['total_points']} dari minimum {$progress['minimum_points']} poin untuk {$progress['label']}. Terima kasih atas pencapaian Anda, terus pertahankan semangatnya!",
                     'progress' => [
                         'period' => $today->format('Y-m'),
                         'label' => $progress['label'],

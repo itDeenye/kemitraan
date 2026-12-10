@@ -16,7 +16,7 @@ const transpile = code => ts.transpileModule(code, {
 
 const birthday = { id: 'birthday:2026-12-10', type: 'birthday', title: 'Selamat ulang tahun, Ayu!', message: 'Sehat dan sukses selalu.' };
 const points = {
-    id: 'monthly-points:2026-12:20:2026-12-10', type: 'monthly_points', title: 'Kurang 20 poin lagi!',
+    id: 'monthly-points:2026-12-10', type: 'monthly_points', title: 'Kurang 20 poin lagi!',
     message: 'Poin Anda 30 dari minimum 50.',
     progress: { period: '2026-12', label: 'Desember 2026', total_points: 30, minimum_points: 50, remaining_points: 20, threshold: 20 },
     action: { label: 'Lihat Poin Bulanan', to: '/member/rewards/monthly' },
@@ -76,15 +76,56 @@ test('birthday precedes points and dismissal persists per viewer on the same day
     assert.deepEqual(first.calls, ['/member/dashboard/popups']);
 });
 
-test('a new point band can notify again without repeating the previous band', async () => {
+test('changing points or reaching the target cannot repeat a dismissed daily reminder', async () => {
     const state = popupState({ initial: data([points]) });
     await state.refresh();
     state.dismiss();
     await state.refresh();
     assert.equal(state.popup.value, null);
-    state.setPayload(data([{ ...points, id: 'monthly-points:2026-12:10:2026-12-10', title: 'Kurang 10 poin lagi!' }]));
+    for (const [id, title] of [
+        [points.id, 'Kurang 48 poin lagi!'],
+        ['monthly-points:2026-12:10:2026-12-10', 'Kurang 10 poin lagi!'],
+        [points.id, 'Kurang 2 poin lagi!'],
+        [points.id, 'Target poin bulanan tercapai!'],
+    ]) {
+        state.setPayload(data([{ ...points, id, title }]));
+        await state.refresh();
+        assert.equal(state.popup.value, null);
+    }
+});
+
+test('a shown points reminder stays visible but cannot repeat after a reload even without closing', async () => {
+    const state = popupState({ initial: data([points]) });
     await state.refresh();
-    assert.equal(state.popup.value.title, 'Kurang 10 poin lagi!');
+    state.markShown();
+    assert.equal(state.popup.value.id, points.id);
+    const reloaded = popupState({ initial: data([points]), storage: state.storage });
+    await reloaded.refresh();
+    assert.equal(reloaded.popup.value, null);
+    const anotherAccount = popupState({ initial: data([points], 2), storage: state.storage });
+    await anotherAccount.refresh();
+    assert.equal(anotherAccount.popup.value.id, points.id);
+    const tomorrow = { ...points, id: 'monthly-points:2026-12-11' };
+    state.setPayload(data([tomorrow], 1, '2026-12-11'));
+    await state.refresh();
+    assert.equal(state.popup.value.id, tomorrow.id);
+});
+
+test('legacy per-band dismissals suppress the new daily reminder on the same day', async () => {
+    const storage = new Map([['dny:dashboard-popups:member:1', JSON.stringify({
+        date: '2026-12-10', ids: ['monthly-points:2026-12:20:2026-12-10'],
+    })]]);
+    const state = popupState({ initial: data([points]), storage });
+    await state.refresh();
+    assert.equal(state.popup.value, null);
+});
+
+test('blocked storage still suppresses a shown reminder for the rest of the current session', async () => {
+    const state = popupState({ blocked: true, initial: data([points]) });
+    await state.refresh();
+    state.markShown();
+    await state.refresh();
+    assert.equal(state.popup.value, null);
 });
 
 test('dismissal never hides another account, another panel, or the next day', async () => {
@@ -166,25 +207,58 @@ test('older overlapping requests cannot replace the latest account or point prog
     assert.equal(state.popup.value.type, 'monthly_points');
 });
 
-async function renderPopup(popup, paused = false) {
+function popupComponent(state, paused = false) {
     const descriptor = parse(source('shared/components/DashboardPopups.vue')).descriptor;
-    const render = new Function('Vue', compile(descriptor.template.content, { mode: 'function', prefixIdentifiers: true }).code)(Vue);
-    const setup = new Function('computed', 'defineProps', 'withDefaults', 'useDashboardPopups', `${transpile(descriptor.scriptSetup.content.replace(/^import .+$/gm, ''))}
-        return { popup, dismiss, isBirthdayPopup };`)(
-        Vue.computed, () => ({ panel: 'member', paused }), props => props,
-        () => ({ popup: Vue.ref(popup), dismiss: () => {} }),
+    const props = Vue.reactive({ panel: 'member', paused });
+    const setup = new Function('computed', 'watch', 'defineProps', 'withDefaults', 'useDashboardPopups', `${transpile(descriptor.scriptSetup.content.replace(/^import .+$/gm, ''))}
+        return { popup, dismiss, isBirthdayPopup, hasIllustration };`)(
+        Vue.computed, Vue.watch, () => props, props => props, () => state,
     );
-    const app = Vue.createSSRApp({ render: () => render(Vue.proxyRefs({ ...setup, paused }), []) });
+    return { descriptor, props, setup };
+}
+
+test('a profile reminder delays marking points as shown until the popup is actually visible', async () => {
+    const state = popupState({ initial: data([points]) });
+    const view = popupComponent(state, true);
+    await state.refresh();
+    await Vue.nextTick();
+    assert.equal(state.storage.size, 0);
+    view.props.paused = false;
+    await Vue.nextTick();
+    assert.deepEqual(JSON.parse(state.storage.get('dny:dashboard-popups:member:1')).ids, [points.id]);
+    assert.equal(state.popup.value.id, points.id);
+    state.unmount();
+});
+
+test('a birthday greeting cannot mark points as shown before the points popup takes its turn', async () => {
+    const state = popupState();
+    popupComponent(state);
+    await state.refresh();
+    await Vue.nextTick();
+    assert.equal(state.storage.size, 0);
+    state.dismiss();
+    await Vue.nextTick();
+    assert.equal(state.popup.value.type, 'monthly_points');
+    assert.deepEqual(JSON.parse(state.storage.get('dny:dashboard-popups:member:1')).ids, [birthday.id, points.id]);
+    state.unmount();
+});
+
+async function renderPopup(popup, paused = false) {
+    const view = popupComponent({ popup: Vue.ref(popup), dismiss: () => {}, markShown: () => {} }, paused);
+    const render = new Function('Vue', compile(view.descriptor.template.content, { mode: 'function', prefixIdentifiers: true }).code)(Vue);
+    const app = Vue.createSSRApp({ render: () => render(Vue.proxyRefs({ ...view.setup, paused }), []) });
     app.component('v-dialog', {
         props: ['modelValue'], setup: (props, { slots }) => () => props.modelValue ? Vue.h('section', slots.default?.()) : null,
     });
     for (const name of ['v-card', 'v-card-text', 'v-avatar', 'v-icon', 'v-btn', 'v-progress-linear', 'v-card-actions']) {
         app.component(name, { setup: (_, { slots }) => () => Vue.h(name === 'v-btn' ? 'button' : 'div', slots.default?.()) });
     }
-    const illustration = parse(source('shared/components/BirthdayIllustration.vue')).descriptor;
-    app.component('BirthdayIllustration', {
-        render: new Function('Vue', compile(illustration.template.content, { mode: 'function', prefixIdentifiers: true }).code)(Vue),
-    });
+    for (const name of ['BirthdayIllustration', 'MonthlyPointsIllustration']) {
+        const illustration = parse(source(`shared/components/${name}.vue`)).descriptor;
+        app.component(name, {
+            render: new Function('Vue', compile(illustration.template.content, { mode: 'function', prefixIdentifiers: true }).code)(Vue),
+        });
+    }
     return renderToString(app);
 }
 
@@ -196,7 +270,9 @@ test('birthday illustration is decorative, local, and appears on member and admi
     assert.match(html, /Selamat ulang tahun, Ayu!/);
     assert.match(html, />Tutup</);
     assert.doesNotMatch(html, /<image|<img|<iframe|(?:src|href)="https?:/);
-    assert.doesNotMatch(await renderPopup(points), /<svg/);
+    const pointHtml = await renderPopup(points);
+    assert.match(pointHtml, /monthly-points-illustration/);
+    assert.doesNotMatch(pointHtml, /birthday-illustration/);
     const admin = await renderPopup({
         id: 'birthdays', type: 'birthdays', title: 'Mitra Ulang Tahun Hari Ini', message: '1 mitra',
         members: [{ id: 1, name: 'Ayu', code: '0001/0000/0000', level: 'Distributor', mobile_phone: '08123', contact_url: 'https://wa.me/628123' }],
