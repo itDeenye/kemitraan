@@ -198,6 +198,13 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
+    '/admin/report/maintenance': RouteRecordInfo<
+      '/admin/report/maintenance',
+      '/admin/report/maintenance',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
     '/admin/report/member-rankings/[report]': RouteRecordInfo<
       '/admin/report/member-rankings/[report]',
       '/admin/report/member-rankings/:report',
@@ -848,6 +855,12 @@ declare module 'vue-router/auto-routes' {
     'resources/js/admin/pages/report/inventory-value.vue': {
       routes:
         | '/admin/report/inventory-value'
+      views:
+        | never
+    }
+    'resources/js/admin/pages/report/maintenance.vue': {
+      routes:
+        | '/admin/report/maintenance'
       views:
         | never
     }

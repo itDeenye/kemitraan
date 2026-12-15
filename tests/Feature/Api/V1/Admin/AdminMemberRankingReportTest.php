@@ -205,6 +205,7 @@ class AdminMemberRankingReportTest extends TestCase
             '/report/member-rankings/monthly-rewards',
             '/report/member-rankings/annual-points',
         ], DB::table('site_administrator_menu')->where('administrator_menu_par_id', $parent)
+            ->where('administrator_menu_link', 'like', '/report/member-rankings/%')
             ->orderBy('administrator_menu_order_by')->pluck('administrator_menu_link')->all());
     }
 
@@ -214,6 +215,7 @@ class AdminMemberRankingReportTest extends TestCase
         $migration = require database_path('migrations/2026_11_16_130528_add_member_ranking_reports_admin_menu.php');
         $menus = DB::table('site_administrator_menu');
         $privileges = DB::table('site_administrator_privilege');
+        (require database_path('migrations/2026_12_11_135332_add_maintenance_admin_menu.php'))->down();
         $migration->down();
         $parent = (clone $menus)->insertGetId([
             'administrator_menu_title' => 'Laporan',

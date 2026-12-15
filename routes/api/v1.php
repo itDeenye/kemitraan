@@ -10,6 +10,7 @@ use App\Http\Controllers\Api\V1\Admin\Inventory\ShippingController as AdminShipp
 use App\Http\Controllers\Api\V1\Admin\Inventory\StockAdjustmentController as AdminStockAdjustmentController;
 use App\Http\Controllers\Api\V1\Admin\Inventory\StockController as AdminWarehouseStockController;
 use App\Http\Controllers\Api\V1\Admin\Inventory\StockMutationController as AdminStockMutationController;
+use App\Http\Controllers\Api\V1\Admin\Maintenance\MaintenanceController;
 use App\Http\Controllers\Api\V1\Admin\Partnership\DistributorController as AdminDistributorController;
 use App\Http\Controllers\Api\V1\Admin\Partnership\GenealogyController as AdminGenealogyController;
 use App\Http\Controllers\Api\V1\Admin\Partnership\MemberController as AdminMemberController;
@@ -144,6 +145,13 @@ Route::prefix('v1')->middleware('throttle:dny-api')->group(function () use ($med
 
             Route::get('dashboard/action-summary', [AdminDashboardController::class, 'actionSummary']);
             Route::get('dashboard/popups', AdminDashboardPopupController::class);
+            Route::prefix('maintenance')->controller(MaintenanceController::class)->group(function (): void {
+                Route::get('summary', 'summary');
+                Route::get('years', 'years');
+                Route::get('monthly', 'monthly');
+                Route::get('log', 'log');
+                Route::post('topup', 'topUp');
+            });
             Route::get('dashboard/analytics', [AdminDashboardController::class, 'index']);
             Route::get('user-analytics/statistics', [AdminDashboardController::class, 'statistics']);
 

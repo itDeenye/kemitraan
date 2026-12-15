@@ -104,6 +104,9 @@ class AccessControlSeeder extends Seeder
             $id = SiteAdministratorMenu::query()->where('administrator_menu_link', $link)->value('administrator_menu_id') ?? $nextMenuId++;
             $menus[] = [(int) $id, (int) $rankingsParentId, $title, '', $link, $icon, $order];
         }
+        $maintenanceId = SiteAdministratorMenu::query()->where('administrator_menu_link', '/report/maintenance')
+            ->value('administrator_menu_id') ?? $nextMenuId++;
+        $menus[] = [(int) $maintenanceId, (int) $rankingsParentId, 'Maintenance', 'Rekap biaya Maintenance bulanan.', '/report/maintenance', 'mdi-tools', 5];
         $menuIds = array_column($menus, 0);
         $parentIds = array_values(array_unique(array_filter(array_column($menus, 1))));
 
