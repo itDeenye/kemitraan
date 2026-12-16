@@ -8,8 +8,8 @@ use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 
-#[Signature('maintenance:accrue {period? : Bulan terakhir yang dibukukan (YYYY-MM), default bulan lalu}')]
-#[Description('Bukukan Maintenance mulai November 2026 hanya untuk bulan yang sudah selesai, tanpa menggandakan tagihan')]
+#[Signature('maintenance:accrue {period? : Bulan terakhir yang dibukukan (YYYY-MM), default bulan berjalan}')]
+#[Description('Bukukan Maintenance mulai November 2026 sejak awal setiap bulan, tanpa menggandakan tagihan')]
 class AccrueMaintenance extends Command
 {
     /**

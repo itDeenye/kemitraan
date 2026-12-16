@@ -70,14 +70,14 @@ class AdminMaintenanceTest extends TestCase
             ->assertJsonPath('data.results.10.period', '2026-11')->assertJsonPath('data.results.10.min_royalty', 4000000)
             ->assertJsonPath('data.results.10.bill', 4000000)->assertJsonPath('data.results.10.unpaid', 4000000)
             ->assertJsonPath('data.results.10.status', 'Belum Lunas')
-            ->assertJsonPath('data.results.11.royalty', 0)
+            ->assertJsonPath('data.results.11.royalty', 4000000)
             ->assertJsonPath('data.results.11.min_royalty', 4000000)
             ->assertJsonPath('data.results.11.bill', 4000000)
-            ->assertJsonPath('data.results.11.insufficient', -4000000)
+            ->assertJsonPath('data.results.11.insufficient', 0)
             ->assertJsonPath('data.results.11.unpaid', 4000000)
             ->assertJsonPath('data.results.11.status', 'Belum Lunas')
             ->assertJsonPath('data.results.11.saldo', -8000000);
-        $response = $this->getJson('/api/v1/admin/maintenance/summary')->assertOk()->assertJsonPath('data.results.balance', -4000000);
+        $response = $this->getJson('/api/v1/admin/maintenance/summary')->assertOk()->assertJsonPath('data.results.balance', -8000000);
         $this->assertTrue($response->headers->hasCacheControlDirective('no-store'));
         $this->getJson('/api/v1/admin/maintenance/monthly?year=abc')->assertUnprocessable();
         $this->getJson('/api/v1/admin/maintenance/monthly')->assertUnprocessable();
@@ -87,12 +87,14 @@ class AdminMaintenanceTest extends TestCase
     {
         $admin = $this->admin();
         $payload = ['value' => 5000000, 'note' => 'Transfer terkonfirmasi', 'reference' => 'bank-001'];
-        $this->postJson('/api/v1/admin/maintenance/topup', $payload)->assertOk()->assertJsonPath('data.replayed', false);
-        $this->postJson('/api/v1/admin/maintenance/topup', $payload)->assertOk()->assertJsonPath('data.replayed', true);
-        $this->assertDatabaseCount('report_royalty_fee_log', 2);
-        $this->getJson('/api/v1/admin/maintenance/summary')->assertOk()->assertJsonPath('data.results.balance', 1000000);
+        $this->postJson('/api/v1/admin/maintenance/topup', $payload)->assertOk()
+            ->assertJsonPath('data.replayed', false)->assertJsonPath('data.summary.balance', -3000000);
+        $this->postJson('/api/v1/admin/maintenance/topup', $payload)->assertOk()
+            ->assertJsonPath('data.replayed', true)->assertJsonPath('data.summary.balance', -3000000);
+        $this->assertDatabaseCount('report_royalty_fee_log', 3);
+        $this->getJson('/api/v1/admin/maintenance/summary')->assertOk()->assertJsonPath('data.results.balance', -3000000);
         $this->getJson('/api/v1/admin/maintenance/monthly?year=2026')->assertOk()
-            ->assertJsonPath('data.results.11.royalty', 0)
+            ->assertJsonPath('data.results.11.royalty', 4000000)
             ->assertJsonPath('data.results.11.paid', 1000000)
             ->assertJsonPath('data.results.11.unpaid', 3000000)
             ->assertJsonPath('data.results.11.saldo', -3000000);
@@ -104,6 +106,26 @@ class AdminMaintenanceTest extends TestCase
             ->assertOk()->assertJsonCount(1, 'data.results')->assertJsonPath('data.results.0.type', 'out');
         $this->postJson('/api/v1/admin/maintenance/topup', [...$payload, 'value' => 6000000])->assertStatus(409);
         $this->assertSame(5000000, (int) DB::table('report_royalty_fee')->value('royalty_fee_paid'));
+    }
+
+    public function test_card_balance_matches_the_current_month_with_existing_topup_without_modifying_the_list(): void
+    {
+        $admin = $this->admin();
+        $service = app(MaintenanceService::class);
+        $service->recordDeposit(4000000, 'existing-live-topup', 'Previously recorded deposit', (int) $admin->getKey());
+        $months = $this->getJson('/api/v1/admin/maintenance/monthly?year=2026')->assertOk()->json('data.results');
+        $account = DB::table(MaintenanceService::ACCOUNT)->first();
+        $logs = DB::table(MaintenanceService::LOG)->orderBy('royalty_fee_log_id')->get()->all();
+
+        $this->getJson('/api/v1/admin/maintenance/summary')->assertOk()->assertJsonPath('data.results', [
+            'balance' => -4000000, 'accrued' => 8000000, 'paid' => 4000000,
+        ]);
+        $this->getJson('/api/v1/admin/maintenance/monthly?year=2027')->assertOk();
+        $this->getJson('/api/v1/admin/maintenance/summary')->assertOk()->assertJsonPath('data.results.balance', -4000000);
+        $this->getJson('/api/v1/admin/maintenance/monthly?year=2026')->assertOk()->assertJsonPath('data.results', $months);
+        $this->assertSame(-4000000, $months[11]['saldo']);
+        $this->assertEquals($account, DB::table(MaintenanceService::ACCOUNT)->first());
+        $this->assertEquals($logs, DB::table(MaintenanceService::LOG)->orderBy('royalty_fee_log_id')->get()->all());
     }
 
     public function test_invalid_deposits_and_periods_do_not_write_anything(): void

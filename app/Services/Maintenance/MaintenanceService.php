@@ -97,17 +97,16 @@ class MaintenanceService
     /** @return array<string, mixed> */
     public function accrue(?string $period = null): array
     {
-        $now = $this->now();
-        $lastClosed = $now->startOfMonth()->subMonth()->format('Y-m');
+        $currentPeriod = $this->now()->format('Y-m');
         $start = config('maintenance.start_period');
-        if ($period !== null && (! preg_match('/^\d{4}-(0[1-9]|1[0-2])$/D', $period) || $period < $start || $period > $lastClosed)) {
-            throw new ProcessException('Periode harus YYYY-MM, mulai November 2026 dan hanya untuk bulan yang sudah selesai.');
+        if ($period !== null && (! preg_match('/^\d{4}-(0[1-9]|1[0-2])$/D', $period) || $period < $start || $period > $currentPeriod)) {
+            throw new ProcessException('Periode harus YYYY-MM, mulai November 2026 sampai bulan berjalan.');
         }
 
-        return DB::transaction(function () use ($period, $lastClosed, $now): array {
+        return DB::transaction(function () use ($period, $currentPeriod): array {
             $account = $this->lockAccount();
-            $created = $this->ensureMonths($account, $period ?? $lastClosed);
-            $this->ensureRunningMonth($now->format('Y-m'));
+            $created = $this->ensureMonths($account, $period ?? $currentPeriod);
+            $this->ensureRunningMonth($currentPeriod);
             $this->allocate($account);
 
             return ['created_months' => $created, 'summary' => $this->summary()];
@@ -141,7 +140,7 @@ class MaintenanceService
                 return ['id' => (int) $existing->royalty_fee_log_id, 'replayed' => true, 'summary' => $this->summary()];
             }
             $period = $bookedAt->format('Y-m');
-            $this->ensureMonths($account, $bookedAt->startOfMonth()->subMonth()->format('Y-m'));
+            $this->ensureMonths($account, $period);
             $this->ensureRunningMonth($period);
             $month = DB::table(self::MONTH)->where('royalty_fee_log_monthly_year_month', $period.'-01')->first();
             $monthlyDeposit = (int) $month->royalty_fee_log_monthly_value_in + $value;
