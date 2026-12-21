@@ -19,6 +19,7 @@ class AdminMemberRankingReportService
 
         [$metrics, $columns, $levels, $sort] = match ($report) {
             'purchases' => [$this->purchases($start), ['purchase_amount'], ['DST', 'AGT', 'RSL'], '-purchase_amount,id'],
+            'no-purchases' => [$this->membersWithoutPurchases($start), [], ['DST', 'AGT', 'RSL'], 'name,id'],
             'recruitment' => [$this->recruitment($start), ['recruit_count'], ['DST', 'AGT'], '-recruit_count,id'],
             'monthly-rewards' => [$this->monthlyRewards($year, $month), ['monthly_points', 'reward_amount'], ['DST'], '-reward_amount,-monthly_points,id'],
             'annual-points' => [$this->annualPoints($year), ['annual_points'], ['DST'], '-annual_points,id'],
@@ -55,15 +56,31 @@ class AdminMemberRankingReportService
 
     private function purchases(CarbonImmutable $start): Builder
     {
-        return DB::table('trx')
+        return $this->eligiblePurchases($start)
             ->select('trx_buyer_id as member_id')
             ->selectRaw('SUM(trx_grand_total_nett_price) as purchase_amount')
+            ->groupBy('trx_buyer_id');
+    }
+
+    private function membersWithoutPurchases(CarbonImmutable $start): Builder
+    {
+        return DB::table('member as candidate')
+            ->select('candidate.member_id')
+            ->where('candidate.member_status', 1)
+            ->where('candidate.member_join_datetime', '<', $start->addMonth())
+            ->whereNotExists($this->eligiblePurchases($start)
+                ->selectRaw('1')
+                ->whereColumn('trx_buyer_id', 'candidate.member_id'));
+    }
+
+    private function eligiblePurchases(CarbonImmutable $start): Builder
+    {
+        return DB::table('trx')
             ->where('trx_type', 'stock')
             ->whereIn('trx_buyer_type', ['distributor', 'agent', 'reseller'])
             ->whereIn('trx_status', ['processing', 'shipped', 'reship_required', 'ready_to_pickup', 'received', 'completed'])
             ->where('trx_datetime', '>=', $start)
-            ->where('trx_datetime', '<', $start->addMonth())
-            ->groupBy('trx_buyer_id');
+            ->where('trx_datetime', '<', $start->addMonth());
     }
 
     private function recruitment(CarbonImmutable $start): Builder

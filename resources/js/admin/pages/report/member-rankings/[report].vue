@@ -123,6 +123,13 @@ const reports = {
         monthly: false,
         metrics: [{ key: "annual_points", title: "Poin Tahunan" }],
     },
+    "no-purchases": {
+        title: "Mitra Belum Belanja",
+        description:
+            "Mitra aktif yang belum memiliki pembelanjaan dengan pembayaran disetujui pada bulan terpilih.",
+        monthly: true,
+        metrics: [],
+    },
 } as const;
 
 const reportKey = computed(() => String(route.params.report));

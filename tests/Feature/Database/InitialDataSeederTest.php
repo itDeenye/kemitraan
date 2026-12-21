@@ -145,14 +145,14 @@ class InitialDataSeederTest extends TestCase
             121, 122, 123, 128, 129, 133, 134, 135, 136, 137,
             138, 139, 140, 143, 151, 152, 153,
             154, 155, 157, 158, 159, 160, 161, 162, 163, 164, 165, 166,
-            167, 168, 169, 170, 171, 172,
+            167, 168, 169, 170, 171, 172, 173,
         ];
         $expectedAdministratorMenuIds = [
             1, 6, 101, 102, 103, 105, 106, 108, 109,
             113, 114, 121, 122, 123, 128, 129, 133, 134, 135,
             136, 137, 138, 139, 140, 143, 151,
             152, 154, 155, 157, 158, 159, 160, 161, 162, 163, 164, 165, 166,
-            168, 169, 170, 171, 172,
+            168, 169, 170, 171, 172, 173,
         ];
         $this->assertSame(
             $expectedMenuIds,
@@ -169,6 +169,10 @@ class InitialDataSeederTest extends TestCase
         $this->assertDatabaseHas('site_administrator_menu', [
             'administrator_menu_id' => 172, 'administrator_menu_par_id' => 167,
             'administrator_menu_title' => 'Maintenance', 'administrator_menu_link' => '/report/maintenance',
+        ]);
+        $this->assertDatabaseHas('site_administrator_menu', [
+            'administrator_menu_id' => 173, 'administrator_menu_par_id' => 167,
+            'administrator_menu_title' => 'Mitra Belum Belanja', 'administrator_menu_link' => '/report/member-rankings/no-purchases',
         ]);
         $this->assertSame(
             $expectedAdministratorMenuIds,
