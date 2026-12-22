@@ -109,8 +109,12 @@ class AccessControlSeeder extends Seeder
         $menus[] = [(int) $maintenanceId, (int) $rankingsParentId, 'Maintenance', 'Rekap biaya Maintenance bulanan.', '/report/maintenance', 'mdi-tools', 5];
         $noPurchasesLink = '/report/member-rankings/no-purchases';
         $noPurchasesId = SiteAdministratorMenu::query()->where('administrator_menu_link', $noPurchasesLink)
-            ->value('administrator_menu_id') ?? $nextMenuId;
+            ->value('administrator_menu_id') ?? $nextMenuId++;
         $menus[] = [(int) $noPurchasesId, (int) $rankingsParentId, 'Mitra Belum Belanja', '', $noPurchasesLink, 'mdi-cart-off', 6];
+        $monthlyPointsLink = '/rewards/monthly-point-achievement-report';
+        $monthlyPointsId = SiteAdministratorMenu::query()->where('administrator_menu_link', $monthlyPointsLink)
+            ->value('administrator_menu_id') ?? $nextMenuId;
+        $menus[] = [(int) $monthlyPointsId, 10, 'Laporan Poin Bulanan', 'Progres poin bulanan mitra sebelum closing.', $monthlyPointsLink, 'mdi-chart-timeline-variant', 7];
         $menuIds = array_column($menus, 0);
         $parentIds = array_values(array_unique(array_filter(array_column($menus, 1))));
 

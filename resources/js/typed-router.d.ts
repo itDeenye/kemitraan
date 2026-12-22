@@ -240,6 +240,13 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
+    '/admin/rewards/monthly-point-achievement-report': RouteRecordInfo<
+      '/admin/rewards/monthly-point-achievement-report',
+      '/admin/rewards/monthly-point-achievement-report',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
     '/admin/rewards/point-achievement-report': RouteRecordInfo<
       '/admin/rewards/point-achievement-report',
       '/admin/rewards/point-achievement-report',
@@ -891,6 +898,12 @@ declare module 'vue-router/auto-routes' {
     'resources/js/admin/pages/rewards/monthly.vue': {
       routes:
         | '/admin/rewards/monthly'
+      views:
+        | never
+    }
+    'resources/js/admin/pages/rewards/monthly-point-achievement-report.vue': {
+      routes:
+        | '/admin/rewards/monthly-point-achievement-report'
       views:
         | never
     }

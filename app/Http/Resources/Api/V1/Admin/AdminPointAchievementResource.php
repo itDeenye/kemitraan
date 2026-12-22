@@ -27,6 +27,7 @@ class AdminPointAchievementResource extends ApiResource
             'customer_count' => (int) $this->customer_count,
             'total_spending' => (int) $this->total_spending,
             'created_at' => $this->created_at,
+            'is_provisional' => $this->when(isset($this->is_provisional), fn (): bool => (bool) $this->is_provisional),
         ];
     }
 }

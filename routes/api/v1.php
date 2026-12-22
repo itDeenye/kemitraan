@@ -236,6 +236,8 @@ Route::prefix('v1')->middleware('throttle:dny-api')->group(function () use ($med
             Route::get('rewards/stockists', [AdminStockistRewardController::class, 'index']);
             Route::get('rewards/stockists/{stockistReward}', [AdminStockistRewardController::class, 'show']);
             Route::get('rewards/point-achievements', [AdminPointAchievementController::class, 'index']);
+            Route::get('rewards/monthly-point-achievements', [AdminPointAchievementController::class, 'monthly']);
+            Route::get('rewards/monthly-point-achievements/logs', [AdminPointAchievementController::class, 'monthlyLogs']);
 
             Route::get('rewards/sharing-profits/history', [AdminSharingProfitHistoryController::class, 'index']);
             Route::get('rewards/sharing-profits/history/{id}', [AdminSharingProfitHistoryController::class, 'show']);
